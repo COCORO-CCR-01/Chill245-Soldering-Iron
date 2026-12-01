@@ -300,7 +300,7 @@ Device -> 'K'（失败返回 'E'）
 
 ### 新版全屏主界面
 
-在 `DISPLAY / UI -> ALT DASH` 中切换，旧主界面完整保留。
+主界面只有这一套全屏界面，旧的备用主界面（ALT DASH）已删除，不再提供切换入口。
 
 ```text
 NOW
@@ -316,7 +316,6 @@ NOW
 - 有保护故障或电源故障时，左下角固定显示错误文本，不再轮换。
 - 最下方 y=78、高 2 px 的进度条直接显示**当前加热功率 0~100%**，与上方文字留出间隔。
 - 休眠、加热关闭或 `SM_STATE_DISABLED` 时，主区域显示闪烁的 `DISABLED`，底部信息和进度条仍正常刷新，`DISABLED` 使用灰色以区别于粉色温度。
-- `ALT DASH` 设置写入 EEPROM。
 
 [graph.c](src/graph.c:1) 曲线页：
 
@@ -368,7 +367,7 @@ SETTINGS
 ├── BOOST          Boost 温度增量、掉温阈值、超时、设置步进
 ├── SLEEP / POWER  休眠时间、休眠温度、关加热/背光时间、SLEEP NOW、CH224A、电压保护
 ├── PROTECTION     过温、温跳、升温失败、满功率、失温阈值
-├── DISPLAY / UI   蜂鸣器开关/音量、回主界面、ALT DASH、LIGHT MODE
+├── DISPLAY / UI   蜂鸣器开关/音量、LIGHT MODE、左右手、BOOT LOGO
 └── SYSTEM         整定、设定/时间步进、加热开关、清故障、HMS 自检、热端校准、恢复默认、退出
 ```
 ### 10 点曲线

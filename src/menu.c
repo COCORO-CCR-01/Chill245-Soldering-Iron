@@ -186,7 +186,6 @@ static void menu_action_heater_toggle(void);
 static void menu_action_hms(void);
 static void menu_action_defaults(void);
 static void menu_action_tip_cal(void);
-static void menu_action_main_page(void);
 static void menu_action_about(void);
 static float menu_item_step(const menu_item_t *item);
 
@@ -268,7 +267,6 @@ static const menu_item_t menu_ui_items[] =
 {
   { "BUZZER",    MENU_ITEM_BOOL,  &menu_config.buzzer_enabled,   NULL, NULL, 0, 1.0f, 0.0f, 1.0f, 0U, "", NULL },
   { "VOLUME",    MENU_ITEM_FLOAT, &menu_config.buzzer_volume,    NULL, NULL, 0, 10.0f, 0.0f, 100.0f, 0U, "%", NULL },
-  { "MAIN PAGE", MENU_ITEM_ACTION, NULL, NULL, NULL, 0, 0.0f, 0.0f, 0.0f, 0U, "", menu_action_main_page },
   { "LIGHT MODE", MENU_ITEM_BOOL, &menu_config.ui_light,      NULL, NULL, 0, 1.0f, 0.0f, 1.0f, 0U, "", NULL },
   { "LEFT HAND",  MENU_ITEM_BOOL, &menu_config.display_left_hand, NULL, NULL, 0, 1.0f, 0.0f, 1.0f, 0U, "", NULL },
   { "BOOT LOGO", MENU_ITEM_FLOAT, &menu_config.bootlogo_delay_s, NULL, NULL, 0, 1.0f, 0.0f, 10.0f, 0U, "s", NULL },
@@ -1143,12 +1141,6 @@ static void menu_action_defaults(void)
   menu_defaults_arm_until = now_ms + 3000U;
   buzzer_play(BUZZER_SOUND_ERROR);
   menu_need_draw = 1U;
-}
-
-static void menu_action_main_page(void)
-{
-  autoroll_set_page(AUTOROLL_PAGE_MAIN);
-  menu_close();
 }
 
 static void menu_action_about(void)
