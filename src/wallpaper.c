@@ -6,18 +6,11 @@ static uint8_t wallpaper_packed[6400];
 static uint16_t wallpaper_palette[16];
 static uint16_t wallpaper_line[160];
 static uint8_t wallpaper_ready;
+static uint8_t wallpaper_inverted;
 
-static uint16_t wallpaper_dim(uint16_t color)
+void wallpaper_set_invert(uint8_t invert)
 {
-  uint16_t r = (uint16_t)((color >> 11) & 0x1FU);
-  uint16_t g = (uint16_t)((color >> 5) & 0x3FU);
-  uint16_t b = (uint16_t)(color & 0x1FU);
-
-  r = (uint16_t)((r * 8U) / 16U);
-  g = (uint16_t)((g * 8U) / 16U);
-  b = (uint16_t)((b * 8U) / 16U);
-
-  return (uint16_t)((r << 11) | (g << 5) | b);
+  wallpaper_inverted = (invert != 0U) ? 1U : 0U;
 }
 
 uint8_t wallpaper_prepare(void)
@@ -34,7 +27,7 @@ uint8_t wallpaper_is_available(void)
 }
 
 static void wallpaper_blit_ex(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
-                              uint8_t dim)
+                              uint8_t invert)
 {
   uint16_t row;
   uint16_t col;
@@ -93,9 +86,10 @@ static void wallpaper_blit_ex(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
           index = ((bit & 1U) == 0U) ?
                   (uint8_t)(index >> 4) : (uint8_t)(index & 0x0FU);
           wallpaper_line[col] = wallpaper_palette[index];
-          if(dim != 0U)
+          /* OFF 绘制与启动 Logo 完全相同的原图；ON 只做 RGB565 按位取反。 */
+          if(invert != 0U)
           {
-            wallpaper_line[col] = wallpaper_dim(wallpaper_line[col]);
+            wallpaper_line[col] = (uint16_t)(wallpaper_line[col] ^ 0xFFFFU);
           }
         }
 
@@ -109,11 +103,12 @@ static void wallpaper_blit_ex(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 
 void wallpaper_blit(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
 {
-  wallpaper_blit_ex(x, y, w, h, 1U);
+  wallpaper_blit_ex(x, y, w, h, wallpaper_inverted);
 }
 
 void wallpaper_blit_original(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
 {
+  /* 启动 Logo 使用原图，不跟随温度主界面的壁纸反色开关。 */
   wallpaper_blit_ex(x, y, w, h, 0U);
 }
 
