@@ -61,6 +61,12 @@ pio run                 # 编译
 pio run -t upload       # 烧录（板级默认 atlink，可在 platformio.ini 改 upload_protocol）
 ```
 
+> 如果 PlatformIO 提示找不到 `arterytekat32`，先安装 ArteryTek 官方平台包：
+>
+> ```bash
+> pio pkg install -g -p https://github.com/ArteryTek/platform-arterytekat32/releases/download/v1.0.2/pio-at32-1.0.2.tar.gz
+> ```
+
 编译输出：
 
 ```text
@@ -216,6 +222,10 @@ HEATING        SLEEP ● 300s
   - quaternary 近黑
   - quinary 近白
   - 不依赖壁纸也有足够对比度。
+- `DISPLAY / UI -> BG INVERT`：温度主界面背景图反色开关，默认 **OFF**。
+  - OFF 时温度主界面与启动 Logo 共用同一套原图绘制路径，显示完全相同的颜色；ON 时只反转温度主界面壁纸的 RGB565 像素（按位取反），不交换或改动 R/G/B 通道顺序；温度数字、文字、图标、功率条和分隔线不受影响。
+  - 启动 Logo 始终使用原图，菜单及其他页面不反色；修改只会在退出设置菜单回到主界面后生效。
+  - 开关保存在 EEPROM（参数格式 `0x0012`），重启后保持；旧版参数会自动迁移，新增项默认 OFF。
 - PREV 与 MENU 的物理按键功能已交换：
   - 原 PREV 位置的按键执行 MENU
   - 原 MENU 位置的按键执行 PREV
@@ -237,7 +247,8 @@ HEATING        SLEEP ● 300s
 - 没有有效图片时 `bootlogo_is_valid()` / `wallpaper_is_available()` 返回 0，开机不显示，菜单延时设置也不会生效。
 - 菜单 `DISPLAY / UI -> BOOT LOGO` 设置开机显示秒数，范围 0~10 s，默认 0；设置值不会再被图片校验/参数保存清零。
 - 开机显示在 `eeprom_apply()` 之后、恢复加热之前，显示期间不加热。
-- [wallpaper.c](src/wallpaper.c) 把同一张图片以 **8/16 亮度**绘制到 maindash，避免壁纸压过前景。
+- [wallpaper.c](src/wallpaper.c) 在 maindash 与启动 Logo 上使用同一张原图，不再额外压暗或重映射颜色。
+- 温度主界面的壁纸可通过 `DISPLAY / UI -> BG INVERT` 反色：OFF 原图与启动 Logo 相同，ON 为原图的 RGB565 按位取反；反色只走 maindash 使用的 `wallpaper_blit()`，启动 Logo 使用的 `wallpaper_blit_original()` 始终不反色。
 - [appcolors.c](src/appcolors.c) 提供五级主题色：
   - `primary`：温度、进度、主要强调
   - `secondary`：标签、次级信息
@@ -250,7 +261,7 @@ HEATING        SLEEP ● 300s
 - DISABLED 闪烁期间不再同时触发温度重绘，避免 DISABLED 和温度轮流出现。
 - appcolors 已全局应用到 maindash、菜单、曲线页、页面指示、温度校准页和 HMS 故障页。
 - 上位机 Monet 固定使用深色 UI：高亮强调 + 近白正文 + 深色 quinary surface，不再因亮壁纸自动把深色模式变浅。
-- 壁纸压暗到 8/16；温度数字改为近白色，正文使用近白 + 双向 1px 阴影，提高壁纸上的对比度。
+- 温度数字为近白色，正文使用近白 + 双向 1px 阴影，提高壁纸上的对比度。
 - 透明文字根据前景亮度自动选择近黑或近白阴影。
 - 壁纸解码到 RAM 的 4bpp 缓存（6400 B），脏刷新用 `wallpaper_blit()` 恢复局部背景，不再每 250 ms 全屏重画。
 - 180° 旋转下壁纸和启动图统一按 32×8 小块绘制，启动图复用壁纸缓存，避免大窗口回卷和 32px 竖直接缝。
@@ -406,9 +417,9 @@ sector 63: 0x0800FC00 ~ 0x0800FFFF
 - 自动整定完成后自动保存 PID 结果
 - 上电先关闭加热，参数和 CH224A 档位应用完成后再恢复加热
 
-保存内容：设定温度、PID 模式/标准参数、10 点自定义 PID 曲线、10 点温度标定、休眠/电压/CH224A、保护阈值、蜂鸣器开关/音量、Boost 增量/掉温阈值/超时、设置步进。
+保存内容：设定温度、PID 模式/标准参数、10 点自定义 PID 曲线、10 点温度标定、休眠/电压/CH224A、保护阈值、蜂鸣器开关/音量、Boost 增量/掉温阈值/超时、设置步进、温度主界面壁纸反色开关。
 
-> 当前参数格式为 **v5**。旧 v1~v4 记录会按版本不匹配处理，首次升级使用默认值。固件下载/整片擦除会清掉参数区；正常复位不会。
+> 当前参数格式为 **0x0012**。`0x000E`~`0x0011` 的旧记录会自动迁移并把新增的壁纸反色项设为 OFF；更早版本的布局无法识别，首次升级使用默认值。固件下载/整片擦除会清掉参数区；正常复位不会。
 
 - CRC 损坏但 Flash 可写：自动写回默认值并显示 `EEPROM RECOVERED`
 - Flash 写失败：HMS `EEPROM WRITE`，持续显示并强制关闭加热

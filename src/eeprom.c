@@ -27,6 +27,7 @@
 #include "pid.h"
 #include "display.h"
 #include "bootlogo.h"
+#include "wallpaper.h"
 #include "appcolors.h"
 #include <stddef.h>
 #include <string.h>
@@ -46,10 +47,32 @@ typedef struct
   uint32_t commit;
 } eeprom_record_t;
 
+/* v0x0011 及更早版本的参数记录布局。v0x0012 在参数结构体末尾新增了
+ * wallpaper_invert，因此升级时先按旧布局校验/读取，再转存成新布局。 */
+#define EEPROM_PARAMS_V11_SIZE          (404U)
+
+typedef struct
+{
+  uint32_t magic;
+  uint16_t version;
+  uint16_t size;
+  uint32_t sequence;
+  uint32_t crc;
+  uint8_t params[EEPROM_PARAMS_V11_SIZE];
+  uint32_t commit;
+} eeprom_record_v11_t;
+
 _Static_assert(sizeof(eeprom_record_t) <= EEPROM_SECTOR_SIZE,
                "eeprom record larger than sector");
 _Static_assert((sizeof(eeprom_record_t) % 4U) == 0U,
                "eeprom record not word aligned");
+_Static_assert(offsetof(eeprom_params_t, wallpaper_invert) ==
+               EEPROM_PARAMS_V11_SIZE,
+               "new EEPROM fields must be appended after the v11 layout");
+_Static_assert(sizeof(eeprom_params_t) == (EEPROM_PARAMS_V11_SIZE + 4U),
+               "unexpected EEPROM parameter padding");
+_Static_assert(sizeof(eeprom_record_v11_t) == 424U,
+               "unexpected v11 EEPROM record layout");
 
 eeprom_params_t g_eeprom_params;
 
@@ -61,7 +84,7 @@ typedef enum
 {
   EEPROM_RECORD_BLANK = 0,
   EEPROM_RECORD_VALID,
-  EEPROM_RECORD_MIGRATABLE,   /* 版本旧但字段布局可用：读进来换算，不重置用户参数 */
+  EEPROM_RECORD_MIGRATABLE,   /* 版本旧但完整可迁移：读进来换算，不重置用户参数 */
   EEPROM_RECORD_OLD_VERSION,
   EEPROM_RECORD_CORRUPT
 } eeprom_record_status_t;
@@ -135,6 +158,9 @@ static uint8_t eeprom_region_blank(uint32_t address)
 static eeprom_record_status_t eeprom_record_status(
   const eeprom_record_t *record, uint32_t address)
 {
+  const eeprom_record_v11_t *legacy =
+    (const eeprom_record_v11_t *)address;
+
   if(eeprom_region_blank(address) != 0U)
   {
     return EEPROM_RECORD_BLANK;
@@ -145,8 +171,26 @@ static eeprom_record_status_t eeprom_record_status(
     return EEPROM_RECORD_CORRUPT;
   }
 
-  /* 先验完整性再看版本：老版本不等于坏，size / commit / CRC 都对得上就说明字段
-   * 逐字节可用，交给后面的迁移换算处理。 */
+  /* 旧布局：参数区小 4 字节，commit 紧跟 404 字节的旧结构体。 */
+  if(record->size == EEPROM_PARAMS_V11_SIZE)
+  {
+    if((legacy->commit != EEPROM_COMMIT_MARK) ||
+       (legacy->crc != eeprom_crc32(legacy->params,
+                                    EEPROM_PARAMS_V11_SIZE)))
+    {
+      return EEPROM_RECORD_CORRUPT;
+    }
+
+    if((legacy->version >= EEPROM_FORMAT_VERSION_MIGRATE_MIN) &&
+       (legacy->version < EEPROM_FORMAT_VERSION))
+    {
+      return EEPROM_RECORD_MIGRATABLE;
+    }
+
+    return EEPROM_RECORD_OLD_VERSION;
+  }
+
+  /* 当前布局：先验完整性再看版本；size / commit / CRC 都对得上才认为字段可用。 */
   if((record->size != sizeof(eeprom_params_t)) ||
      (record->commit != EEPROM_COMMIT_MARK) ||
      (record->crc != eeprom_crc32(&record->params,
@@ -160,13 +204,7 @@ static eeprom_record_status_t eeprom_record_status(
     return EEPROM_RECORD_VALID;
   }
 
-  if((record->version >= EEPROM_FORMAT_VERSION_MIGRATE_MIN) &&
-     (record->version < EEPROM_FORMAT_VERSION))
-  {
-    return EEPROM_RECORD_MIGRATABLE;
-  }
-
-  /* 比迁移下限还老：布局不明，只能按无有效记录处理 */
+  /* v0x000E~v0x0011 的新布局记录并不存在；版本号不一致只能按无法使用的旧记录处理。 */
   return EEPROM_RECORD_OLD_VERSION;
 }
 
@@ -182,6 +220,7 @@ static uint8_t eeprom_params_sane(const eeprom_params_t *params)
      (params->ch224a_index > 5U) ||
      (params->maindash_alt > 1U) ||
      (params->ui_light > 1U) ||
+     (params->wallpaper_invert > 1U) ||
      (params->cal_enabled > 1U) ||
      (params->autoroll_enabled > 1U) ||
      (params->buzzer_enabled > 1U) ||
@@ -248,6 +287,7 @@ void eeprom_capture_current(void)
   float time_step_s = g_eeprom_params.time_step_s;
   uint8_t maindash_alt = g_eeprom_params.maindash_alt;
   uint8_t ui_light = g_eeprom_params.ui_light;
+  uint8_t wallpaper_invert = g_eeprom_params.wallpaper_invert;
   uint8_t display_left_hand = g_eeprom_params.display_left_hand;
   uint8_t boot_hold_enabled = g_eeprom_params.boot_hold_enabled;
   float boot_high_temp_c = g_eeprom_params.boot_high_temp_c;
@@ -265,6 +305,7 @@ void eeprom_capture_current(void)
   g_eeprom_params.time_step_s = time_step_s;
   g_eeprom_params.maindash_alt = maindash_alt;
   g_eeprom_params.ui_light = ui_light;
+  g_eeprom_params.wallpaper_invert = wallpaper_invert;
   g_eeprom_params.display_left_hand = display_left_hand;
   g_eeprom_params.boot_hold_enabled = boot_hold_enabled;
   g_eeprom_params.boot_high_temp_c = boot_high_temp_c;
@@ -338,6 +379,7 @@ void eeprom_apply(void)
   sm_get_status(&status);
 
   display_set_light_theme(g_eeprom_params.ui_light);
+  wallpaper_set_invert(g_eeprom_params.wallpaper_invert);
   /* 默认右手 = 180°；菜单 LEFT HAND 打开时切到 0° */
   display_set_flip((g_eeprom_params.display_left_hand == 0U) ? 1U : 0U);
   appcolors_set(g_eeprom_params.app_colors);
@@ -444,63 +486,85 @@ void eeprom_init(void)
 {
   const eeprom_record_t *record0 = eeprom_record_at(EEPROM_SECTOR0_ADDR);
   const eeprom_record_t *record1 = eeprom_record_at(EEPROM_SECTOR1_ADDR);
+  const eeprom_record_v11_t *legacy0 =
+    (const eeprom_record_v11_t *)EEPROM_SECTOR0_ADDR;
+  const eeprom_record_v11_t *legacy1 =
+    (const eeprom_record_v11_t *)EEPROM_SECTOR1_ADDR;
   eeprom_record_status_t status0 =
     eeprom_record_status(record0, EEPROM_SECTOR0_ADDR);
   eeprom_record_status_t status1 =
     eeprom_record_status(record1, EEPROM_SECTOR1_ADDR);
-  /* MIGRATABLE 也算"能用"：字段布局一致，读进来换算就行，不要把用户参数整块丢掉 */
-  uint8_t valid0 = ((status0 == EEPROM_RECORD_VALID) ||
-                    (status0 == EEPROM_RECORD_MIGRATABLE)) ? 1U : 0U;
-  uint8_t valid1 = ((status1 == EEPROM_RECORD_VALID) ||
-                    (status1 == EEPROM_RECORD_MIGRATABLE)) ? 1U : 0U;
+  uint8_t current0 = (status0 == EEPROM_RECORD_VALID) ? 1U : 0U;
+  uint8_t current1 = (status1 == EEPROM_RECORD_VALID) ? 1U : 0U;
+  /* v0x0011 及更早记录使用旧布局，按旧结构体校验后迁移，避免升级丢设置。 */
+  uint8_t legacy_valid0 = (status0 == EEPROM_RECORD_MIGRATABLE) ? 1U : 0U;
+  uint8_t legacy_valid1 = (status1 == EEPROM_RECORD_MIGRATABLE) ? 1U : 0U;
   const eeprom_record_t *newest = NULL;
+  const eeprom_record_v11_t *legacy_newest = NULL;
+  uint16_t loaded_version = 0U;
+  uint8_t needs_rewrite = 0U;
 
   eeprom_error = EEPROM_ERROR_NONE;
 
-  if((valid0 != 0U) && (valid1 != 0U))
+  /* 同版本记录优先于待迁移的旧布局记录。 */
+  if((current0 != 0U) && (current1 != 0U))
   {
-    /* 版本号完全对上的记录优先于待迁移的老记录。迁移写回的新记录 sequence 是从 1
-     * 重新起的，可能比老记录小；不保护的话就会被 sequence 更大的老记录顶掉，每次
-     * 开机拿老记录重新迁移一遍，中途改掉的参数会被吃掉。 */
-    uint8_t current0 = (status0 == EEPROM_RECORD_VALID) ? 1U : 0U;
-    uint8_t current1 = (status1 == EEPROM_RECORD_VALID) ? 1U : 0U;
-
-    if((current0 != 0U) && (current1 == 0U))
-    {
-      newest = record0;
-    }
-    else if((current1 != 0U) && (current0 == 0U))
-    {
-      newest = record1;
-    }
-    else
-    {
-      newest = (record0->sequence >= record1->sequence) ? record0 : record1;
-    }
+    newest = (record0->sequence >= record1->sequence) ? record0 : record1;
   }
-  else if(valid0 != 0U)
+  else if(current0 != 0U)
   {
     newest = record0;
   }
-  else if(valid1 != 0U)
+  else if(current1 != 0U)
   {
     newest = record1;
   }
+  else if((legacy_valid0 != 0U) && (legacy_valid1 != 0U))
+  {
+    legacy_newest = (legacy0->sequence >= legacy1->sequence) ?
+                    legacy0 : legacy1;
+  }
+  else if(legacy_valid0 != 0U)
+  {
+    legacy_newest = legacy0;
+  }
+  else if(legacy_valid1 != 0U)
+  {
+    legacy_newest = legacy1;
+  }
 
-  if((newest != NULL) && (eeprom_params_sane(&newest->params) != 0U))
+  if(newest != NULL)
   {
     g_eeprom_params = newest->params;
+    loaded_version = newest->version;
+  }
+  else if(legacy_newest != NULL)
+  {
+    memset(&g_eeprom_params, 0, sizeof(g_eeprom_params));
+    memcpy(&g_eeprom_params, legacy_newest->params, EEPROM_PARAMS_V11_SIZE);
+    g_eeprom_params.wallpaper_invert = 0U;
+    loaded_version = legacy_newest->version;
+    needs_rewrite = 1U;
+  }
+
+  if(((newest != NULL) || (legacy_newest != NULL)) &&
+     (eeprom_params_sane(&g_eeprom_params) != 0U))
+  {
     eeprom_loaded_valid = 1U;
     eeprom_error = EEPROM_ERROR_NONE;
 
-    /* 老版本记录：换算完当场按新版本号回写一次，以后每次开机读到的都是干净的新
-     * 记录，不用每启动一次迁移一次。只有回写失败才算 EEPROM WRITE 致命错误。 */
-    if(eeprom_migrate(newest->version) != 0U)
+    /* 旧布局记录（以及需要语义换算的更老版本）：迁移完当场按新版本号回写一次，
+     * 以后每次开机读到的都是干净的新记录。只有回写失败才算 EEPROM WRITE 致命错误。 */
     {
-      if(eeprom_save() == 0U)
+      uint8_t semantic_changed = eeprom_migrate(loaded_version);
+
+      if((needs_rewrite != 0U) || (semantic_changed != 0U))
       {
-        eeprom_error = EEPROM_ERROR_WRITE;
-        hms_set_fatal(HMS_CODE_EEPROM_WRITE);
+        if(eeprom_save() == 0U)
+        {
+          eeprom_error = EEPROM_ERROR_WRITE;
+          hms_set_fatal(HMS_CODE_EEPROM_WRITE);
+        }
       }
     }
   }
@@ -521,6 +585,7 @@ void eeprom_init(void)
     g_eeprom_params.setpoint_c = 60.0f;
     g_eeprom_params.maindash_alt = 0U;
     g_eeprom_params.ui_light = 0U;
+    g_eeprom_params.wallpaper_invert = 0U;
     g_eeprom_params.display_left_hand = 0U;
     g_eeprom_params.boot_hold_enabled = 1U;
     g_eeprom_params.boot_high_temp_c = 300.0f;
@@ -539,7 +604,8 @@ void eeprom_init(void)
     g_eeprom_params.app_colors[3] = 0xFFFFU;
     g_eeprom_params.app_colors[4] = 0x0861U;
 
-    if((newest != NULL) && (eeprom_params_sane(&newest->params) == 0U))
+    if(((newest != NULL) || (legacy_newest != NULL)) &&
+       (eeprom_params_sane(&g_eeprom_params) == 0U))
     {
       eeprom_error = EEPROM_ERROR_CORRUPT;
     }

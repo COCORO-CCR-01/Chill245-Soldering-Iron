@@ -18,7 +18,17 @@ uint8_t wallpaper_is_available(void);
 uint8_t wallpaper_prepare(void);
 
 /**
-  * @brief  以压暗方式绘制 160x80 壁纸
+  * @brief  设置温度主界面壁纸是否反色
+  * @param  invert: 1=反色，0=原色（默认）
+  * @note   OFF 时温度主界面与启动 Logo 使用完全相同的原图绘制路径；ON 时
+  *         仅对 RGB565 像素按位取反。只影响 wallpaper_draw()/wallpaper_blit()；
+  *         启动 Logo 使用的
+  *         wallpaper_blit_original() 始终绘制原图，不读取此设置。
+  */
+void wallpaper_set_invert(uint8_t invert);
+
+/**
+  * @brief  按当前反色开关绘制 160x80 壁纸
   */
 void wallpaper_draw(void);
 
