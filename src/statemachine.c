@@ -335,7 +335,9 @@ static void sm_fast_update(void)
 __attribute__((used, externally_visible))
 void sm_fast_update_irq(void)
 {
-  if(tmr_interrupt_flag_get(((tmr_type *) ((((uint32_t)0x40000000) + 0x10000) + 0x2C00)), ((uint32_t)0x000001)) != RESET)
+  /* 当前 framework-at32firmlib 的溢出标志读取接口是 tmr_flag_get()；旧名字
+   * tmr_interrupt_flag_get() 在库中没有声明/定义，会导致固件链接失败。 */
+  if(tmr_flag_get(((tmr_type *) ((((uint32_t)0x40000000) + 0x10000) + 0x2C00)), ((uint32_t)0x000001)) != RESET)
   {
     tmr_flag_clear(((tmr_type *) ((((uint32_t)0x40000000) + 0x10000) + 0x2C00)), ((uint32_t)0x000001));
     sm_fast_update();
