@@ -19,7 +19,6 @@ I will not guarantee the availability of 3rd party hardware
 
 对于没有使用我说明的运算放大器产生的问题，issue不予处理
 
-qq群851506682（进群可领取福利zylo117穿女仆装跳舞）
 
 AT32F421G8U7 / 120 MHz / 64 KB Flash / 16 KB RAM。
 
